@@ -66,11 +66,21 @@ vite(프론트, 5173)와 프록시 서버(API, 5174)가 동시에 뜹니다. 두
 
 - **Supabase 무료 프로젝트는 일주일쯤 안 쓰면 자동으로 일시정지돼요.** 그러면 로그인이 안 됩니다.
   Supabase 대시보드에서 프로젝트를 Restore하면 돌아와요(새 프로젝트를 만들면 기존 계정이 사라지니 주의).
-- **일시정지 예방**: cron-job.org, UptimeRobot 같은 외부 모니터링 서비스로
-  `https://little-biologist2.onrender.com/api/health`를 하루 1~2번 호출하세요(이 주소는 DB까지 한 번 다녀와요).
-  GitHub Actions 예약 실행은 저장소에 60일간 활동이 없으면 자동으로 꺼지니 이 용도로는 쓰지 마세요.
-- **Render 무료 서버는 15분간 요청이 없으면 잠들어요.** 첫 요청은 1분 가까이 걸릴 수 있고,
+- **Render 무료 서버는 15분간 요청이 없으면 잠들어요.** 잠든 뒤 첫 요청은 1분 가까이 걸려요.
   로그인 화면이 열릴 때 서버를 미리 깨우도록 해뒀어요.
+- **서버 깨우기 (2026-12-29부터)**: Supabase 안의 예약 작업(pg_cron)이 **5분마다**
+  `https://little-biologist2.onrender.com/api/health`를 불러 서버가 잠들지 않게 해요.
+  이 주소는 DB까지 한 번 다녀오니, DB에도 주기적인 접속이 생겨요.
+  - 설정 SQL: [`scripts/supabase-wake-render.sql`](scripts/supabase-wake-render.sql). 새 Supabase 프로젝트로 옮기면
+    SQL Editor에서 이 파일을 다시 실행하세요.
+  - 확인: Supabase 대시보드 > Integrations > Cron에서 `wake-render-api` 작업의 실행 기록을 보세요.
+  - 끄기: SQL Editor에서 `select cron.unschedule('wake-render-api');`
+  - 잠든 서버를 깨우는 요청은 Render 앞단에서 `429 Too Many Requests`로 거절될 때가 있어요(실행 기록의 응답 코드).
+    그래도 다음 호출에서 깨어나니, 한두 번의 429는 신경 쓰지 않아도 돼요. 서버가 깨어 있을 때 429가 이어지면 다시 살펴보세요.
+  - Render 무료 시간은 작업 공간마다 한 달 750시간이고, 서버 하나를 계속 켜 두면 최대 744시간이에요.
+    Render에 무료 웹 서비스를 하나 더 만들면 시간이 모자라니 이 작업을 끄거나 간격을 다시 정하세요.
+  - Supabase가 일시정지되면 이 작업도 함께 멈춰요. 일시정지 알림을 받으면 먼저 Restore하세요.
+  - GitHub Actions 예약 실행은 저장소에 60일간 활동이 없으면 자동으로 꺼지니 이 용도로는 쓰지 마세요.
 - **상태 확인 주소**
   - `/healthz` — 서버 프로세스만 확인
   - `/api/health` — DB 연결까지 확인 (`{"ok":true,"db":"up"}`이면 정상, 503이면 DB 문제)
