@@ -1,7 +1,7 @@
 -- Render 무료 서버 깨우기 (Supabase pg_cron + pg_net)
 --
 -- 왜: Render 무료 서버는 15분 동안 요청이 없으면 잠들고, 다음 첫 요청(보통 로그인)이 1분 가까이 걸린다.
---     Supabase DB 안에서 10분마다 /api/health를 불러 서버가 잠들지 않게 한다.
+--     Supabase DB 안에서 5분마다 /api/health를 불러 서버가 잠들지 않게 한다.
 --     /api/health는 서버가 DB에 SELECT 1을 한 번 보내므로, DB 쪽에도 주기적인 접속이 생긴다.
 -- 어디서: Supabase 대시보드 > SQL Editor에 붙여 넣고 실행한다. 이미 운영 프로젝트(rzelqkcsfzotzuwjmnnz)에 적용돼 있다.
 --         같은 이름의 작업은 cron.schedule이 덮어쓰므로 다시 실행해도 안전하다.
@@ -12,10 +12,12 @@
 create extension if not exists pg_cron;
 create extension if not exists pg_net with schema extensions;
 
--- 10분마다 서버 상태 확인 주소 호출. 잠든 서버가 깨는 데 1분 남짓 걸려서 제한 시간은 90초로 둔다.
+-- 5분마다 서버 상태 확인 주소 호출. 잠든 서버가 깨는 데 1분 남짓 걸려서 제한 시간은 90초로 둔다.
+-- 처음에는 10분이었는데, 잠든 서버를 깨우는 요청이 Render 앞단에서 429로 거절되는 일이 있어서 5분으로 줄였다
+-- (거절돼도 잠드는 기준인 15분 안에 두 번 더 시도한다). 자세한 이유는 docs/devlog/008-wake-render-server.md.
 select cron.schedule(
   'wake-render-api',
-  '*/10 * * * *',
+  '*/5 * * * *',
   $job$
     select net.http_get(
       url := 'https://little-biologist2.onrender.com/api/health',

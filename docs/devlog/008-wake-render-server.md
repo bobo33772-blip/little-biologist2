@@ -35,7 +35,10 @@
 결정: **Supabase pg_cron + pg_net**.
 
 - 비용 없이, 사용자가 새로 가입할 곳 없이, 정확한 간격으로 돌릴 수 있는 방법이 이것뿐이었다.
-- 간격은 **10분**으로 정했다. 잠드는 기준(15분)보다 5분 여유를 둬서, 한 번 늦어져도 잠들기 전에 다음 호출이 닿게 했다.
+- 간격은 처음에 **10분**으로 정했다. 잠드는 기준(15분)보다 5분 여유를 둔 값이다.
+  - 그런데 첫 실행에서 잠든 서버를 깨우는 요청이 Render 앞단에서 `429 Too Many Requests`로 거절됐다(4. 검증).
+  - 그래서 **5분**으로 줄였다. 한 번 거절돼도 15분 안에 두 번 더 시도하고, 서버가 잠들었을 때도 더 빨리 깨운다.
+  - 호출은 하루 288번(5분마다)이고, 서버는 어차피 계속 켜 두므로 Render 무료 시간은 늘지 않는다.
 - Render 무료 시간은 작업 공간마다 한 달 750시간이다. 이 작업 공간의 서비스는 `little-biologist2` 하나뿐이라(Render 서비스 목록으로 확인), 한 달 내내 켜 둬도 최대 744시간(31일 × 24시간)으로 안에 들어온다.
 - 호출 주소는 `/healthz`(서버만 확인) 대신 `/api/health`(DB까지 확인)로 골랐다. 서버가 DB에 `SELECT 1`을 보내므로 DB 쪽에도 주기적인 접속이 생기고, 실행 기록만 봐도 서버와 DB가 둘 다 살아 있는지 알 수 있다.
 
@@ -43,7 +46,8 @@
 
 - 운영 Supabase(`rzelqkcsfzotzuwjmnnz`)에 마이그레이션 `wake_render_api_cron`을 적용했다.
   - `pg_cron`, `pg_net` 확장을 켰다. `pg_net`은 `extensions` 스키마에 둬서 Security Advisor의 "public 스키마의 확장" 경고를 피했다.
-  - 작업 `wake-render-api`: `*/10 * * * *`마다 `net.http_get('https://little-biologist2.onrender.com/api/health')`.
+  - 작업 `wake-render-api`: `*/5 * * * *`마다 `net.http_get('https://little-biologist2.onrender.com/api/health')`.
+    - 처음 마이그레이션은 `*/10`이었고, 검증 뒤 `wake_render_api_every_5_min` 마이그레이션으로 `*/5`로 바꿨다.
     - `pg_net`의 기본 제한 시간은 2초인데, 잠든 서버는 깨는 데 1분 넘게 걸린다. 그래서 90초(`timeout_milliseconds := 90000`)로 늘렸다.
   - 작업 `cleanup-cron-history`: 매일 03:17(UTC)에 7일 넘은 `cron.job_run_details`를 지운다. 이 표는 저절로 지워지지 않는다. `pg_net`의 응답 기록(`net._http_response`)은 기본 6시간 뒤 저절로 지워진다.
 - 같은 SQL을 [`scripts/supabase-wake-render.sql`](../../scripts/supabase-wake-render.sql)에 남겼다. 새 Supabase 프로젝트로 옮길 때 SQL Editor에서 다시 실행하면 된다. 끄는 방법과 확인 쿼리도 같이 적었다.
